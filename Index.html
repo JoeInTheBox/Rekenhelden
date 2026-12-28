@@ -1,0 +1,387 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Rekenhelden</title>
+<meta name="claude:search" content="Rekenspel voor groep 3 met eigen superhelden. Maak plus- en minsommen op drie niveaus, verdien XP en speel nieuwe helden vrij.">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{box-sizing:border-box;color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--lucht:#bfe4ff;--kaart:#fff;--inkt:#172554;--knop:#ffd43b;--goed:#1f9d55}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--lucht:#101a45;--kaart:#1f2b63;--inkt:#fff;--knop:#b88a00}}
+:root[data-theme="dark"]{color-scheme:dark;--lucht:#101a45;--kaart:#1f2b63;--inkt:#fff;--knop:#b88a00}
+*{box-sizing:border-box}
+body{margin:0;background:var(--lucht);color:var(--inkt);font:500 20px Fredoka,"Trebuchet MS",sans-serif;text-align:center;-webkit-user-select:none;user-select:none}
+main{max-width:620px;margin:auto;padding:14px}
+button{font:700 26px Fredoka,"Trebuchet MS",sans-serif;color:var(--inkt);background:var(--kaart);border:3px solid var(--inkt);border-radius:16px;box-shadow:0 5px 0 var(--inkt);min-height:62px;touch-action:manipulation;cursor:pointer}
+button:active{transform:translateY(4px);box-shadow:0 1px 0 var(--inkt)}
+button:disabled{opacity:.55}
+button.aan,#ok{background:var(--knop)}
+.rij{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.balk{height:22px;border:3px solid var(--inkt);border-radius:20px;background:var(--kaart);overflow:hidden;margin:6px 0}
+.balk i{display:block;height:100%;background:var(--goed);transition:width .5s}
+.kaart{background:var(--kaart);border-radius:24px;padding:10px;margin:12px 0}
+#held svg{height:130px}
+.spring{animation:spring .7s}
+@keyframes spring{40%{transform:translateY(-30px) rotate(-8deg) scale(1.1)}}
+#som{font-size:58px;font-weight:700;margin:4px}
+#stippen{min-height:24px;letter-spacing:3px;word-break:break-all}
+#zeg{min-height:28px;margin:4px}
+#pad{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+#helden{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:8px}
+#helden button{font-size:18px;padding:6px}
+#helden svg{height:70px;display:block;margin:auto}
+h1{margin:4px;font-size:34px}
+#pad[hidden],#keuze[hidden]{display:none}
+#keuze button{font-size:23px}
+#som svg{height:180px}
+#som .verhaal{font-size:27px;font-weight:500;line-height:1.5;margin:6px}
+#som b{display:block;font-size:25px}
+#keuze svg{display:block;width:100%}
+h2{font-size:24px;margin:22px 0 4px}
+@media (prefers-reduced-motion:reduce){.spring{animation:none}}
+</style>
+</head>
+<body>
+<main>
+<h1>Rekenhelden</h1>
+<div id="doel"></div>
+<div class="balk"><i id="vul"></i></div>
+<div class="rij" id="vakken"></div>
+<div class="rij" id="niveaus" style="margin-top:12px"></div>
+<div class="kaart">
+<div id="held"></div>
+<div id="som"></div>
+<div id="stippen"></div>
+<p id="zeg" aria-live="polite"></p>
+</div>
+<div id="pad"></div>
+<div id="keuze" class="rij"></div>
+<h2>Mijn helden</h2>
+<div id="helden"></div>
+</main>
+<script>
+// naam, XP nodig, pakkleur, capekleur, teken
+const H=[["Komeet Kai",0,"#f76707","#1c7ed6","★"],["Bliksem Bo",50,"#7048e8","#ffd43b","⚡"],["IJs Isa",120,"#22b8cf","#e7f5ff","❄"],["Draak Daan",220,"#2f9e44","#e03131","▲"],["Robo Rik",350,"#868e96","#212529","⚙"],["Zonne Zoë",500,"#f59f00","#e64980","☀"],["Nacht Noor",700,"#343a40","#9775fa","☾"],["Super Nova",1000,"#d6336c","#ffd43b","✦"]];
+H.push(["Vuur Vera",0,"#c92a2a","#ff922b","♦"],["Golf Guus",0,"#1864ab","#66d9e8","≈"],["Bloem Bibi",0,"#e64980","#69db7c","✿"],["Steen Sam",0,"#8d6e63","#495057","■"],["Muziek Mo",0,"#5f3dc4","#f783ac","♪"],["Jungle Juul",0,"#5c940d","#fcc419","♣"],["Kristal Kiki",0,"#3bc9db","#b197fc","❖"],["Gouden Gijs",0,"#e8a800","#a61e4d","♛"]);
+[0,100,250,450,700,1000,1350,1750,2200,2700,3300,4000,4800,5700,6700,8000].forEach((x,i)=>H[i][1]=x);
+const N=[["Makkelijk",5],["Gemiddeld",8],["Moeilijk",12],["Heel moeilijk",16]];
+const $=id=>document.getElementById(id);
+let s={xp:0,held:0,niv:0,vak:0},a=0,b=0,plus=true,antw=0,typ="",fout=0,vorige="",wacht=false;
+try{s=Object.assign(s,JSON.parse(localStorage.getItem("rekenhelden")))}catch(e){}
+if(!H[s.held]||H[s.held][1]>s.xp)s.held=H.filter(h=>h[1]<=s.xp).length-1;
+const bewaar=()=>{try{localStorage.setItem("rekenhelden",JSON.stringify(s))}catch(e){}};
+const teken=h=>`<svg viewBox="0 0 100 120" aria-hidden="true"><path d="M30 55L10 108Q50 92 90 108L70 55Z" fill="${h[3]}"/><path d="M34 56H66L70 96H60V116H52V98H48V116H40V96H30Z" fill="${h[2]}"/><circle cx="50" cy="32" r="24" fill="#f1c27d"/><path d="M26 29Q50 18 74 29V40Q50 33 26 40Z" fill="${h[2]}"/><circle cx="40" cy="32" r="3"/><circle cx="60" cy="32" r="3"/><path d="M42 45Q50 51 58 45" fill="none" stroke="#000" stroke-width="2"/><text x="50" y="80" font-size="22" text-anchor="middle" fill="#fff">${h[4]}</text></svg>`;
+const r=(min,max)=>min+Math.floor(Math.random()*(max-min+1));
+function nieuw(){
+  wacht=false;typ="";fout=0;
+  $("pad").hidden=s.vak!=0;$("keuze").hidden=s.vak==0;
+  if(s.vak)return vraag();
+  vorm="";
+  if(s.niv==3)return lastig();
+  if(Math.random()<.5)return extra();
+  do{
+    plus=Math.random()<.5;
+    if(s.niv==0){ // tot 10
+      if(plus){a=r(1,8);b=r(1,10-a)}else{a=r(2,10);b=r(1,a-1)}
+    }else if(s.niv==1){ // tot 20, zonder over het tiental
+      const e=r(1,8),f=r(1,9-e);
+      if(plus){a=10+e;b=f}else{a=10+e+f;b=f}
+    }else{ // tot 20, over het tiental
+      const x=r(2,9),y=r(11-x,9);
+      if(plus){a=x;b=y}else{a=x+y;b=y}
+    }
+  }while(vorige==a+" "+b+plus);
+  vorige=a+" "+b+plus;antw=plus?a+b:a-b;
+  $("zeg").textContent="Jij kunt dit!";toon();
+  $("stippen").textContent="";
+}
+let vorm="",tip="";
+function lastig(){
+  const soort=r(0,2);
+  if(soort==0){const t=r(11,20),x=r(3,9);antw=t-x;vorm=`${x} + ? = ${t}`;tip=`Tel verder van ${x} tot ${t}.`}
+  else if(soort==1){const t=r(11,20),x=r(3,9);antw=x;vorm=`${t} − ? = ${t-x}`;tip=`Tel terug van ${t} tot ${t-x}.`}
+  else{const x=r(4,9),y=r(3,9),z=r(2,Math.min(8,x+y-1));antw=x+y-z;vorm=`${x} + ${y} − ${z} = ?`;tip=`Reken eerst ${x} + ${y} uit, haal dan ${z} eraf.`}
+  if(vorige==vorm)return lastig();
+  vorige=vorm;$("zeg").textContent="Jij kunt dit!";$("stippen").textContent="";toon();
+}
+function toon(){$("som").textContent=vorm?vorm.replace("?",typ||"?"):`${a} ${plus?"+":"−"} ${b} = ${typ||"?"}`}
+function scherm(){
+  $("niveaus").style.gridTemplateColumns="repeat(4,1fr)";
+  const volg=H.find(h=>h[1]>s.xp),vorig=[...H].reverse().find(h=>h[1]<=s.xp);
+  $("doel").textContent=volg?`${s.xp} XP. Nog ${volg[1]-s.xp} voor ${volg[0]}!`:`${s.xp} XP. Alle helden zijn van jou!`;
+  $("doel").textContent+=` ⭐ ${Math.floor(s.xp/50)}`;
+  $("vul").style.width=volg?(s.xp-vorig[1])/(volg[1]-vorig[1])*100+"%":"100%";
+  $("held").innerHTML=teken(H[s.held]);
+  [...$("niveaus").children].forEach((k,i)=>k.className=i==s.niv?"aan":"");
+  [...$("vakken").children].forEach((k,i)=>k.className=i==s.vak?"aan":"");
+  $("helden").innerHTML="";
+  H.forEach((h,i)=>{
+    const k=document.createElement("button"),open=s.xp>=h[1];
+    k.disabled=!open;k.className=i==s.held?"aan":"";
+    k.innerHTML=teken(open?h:["",0,"#999","#777","?"])+(open?h[0]:h[1]+" XP");
+    k.onclick=()=>{s.held=i;bewaar();scherm()};
+    $("helden").append(k);
+  });
+}
+function kijk(){
+  if(wacht||!typ)return;
+  if(+typ==antw){
+    beloon(N[s.niv][1]);
+  }else{
+    fout++;typ="";toon();
+    $("zeg").textContent=fout<2?"Bijna! Probeer nog eens.":vorm?"Hier is een tip.":"Tel de rondjes maar mee.";
+    if(fout>1)$("stippen").textContent=vorm?tip:plus?"🔴".repeat(a)+" "+"🔵".repeat(b):"🔴".repeat(a-b)+" "+"✖️".repeat(b);
+  }
+}
+function beloon(punten){
+    wacht=true;
+    const oud=s.xp;s.xp+=punten;
+    const vrij=H.findIndex(h=>h[1]>oud&&h[1]<=s.xp);
+    if(vrij>=0)s.held=vrij;
+    bewaar();scherm();
+    $("held").classList.remove("spring");void $("held").offsetWidth;$("held").classList.add("spring");
+    $("zeg").textContent=vrij>=0?`Hoera! ${H[vrij][0]} doet nu mee!`:`Goed zo! +${punten} XP`;
+    setTimeout(nieuw,vrij>=0?3000:1400);
+}
+// plaatje, goed woord, twee foute woorden
+const W=[
+"🐱 kat kam kas,🐟 vis vos vin,🌹 roos raam reus,🌙 maan maar man,🏠 huis muis buis,⚽ bal bak bel,🌳 boom boot been,🐄 koe kom hoe,🔥 vuur muur veer,🍐 peer beer pier,🐻 beer peer boer",
+"🚂 trein plein trien,🍞 brood boord broek,👖 broek brok boek,🪑 stoel stoep steel,🐺 wolf golf wol,🥛 melk merk melp,🦷 tand tang rand,🎂 taart taal kaart,⭐ ster stem stoer,🐴 paard paars part",
+"🚢 schip schop stip,🐑 schaap schaar slaap,👟 schoen schoon schoot,🐍 slang slank stang,💍 ring rink rin,🏦 bank bang band,🦁 leeuw leuw leeg,🦈 haai haar hooi,✂️ schaar schaap schaal,🐌 slak slok slag"
+].map(l=>l.split(",").map(w=>w.split(" ")));
+["🐔 kip kik kin,🐷 big bik bil,🌞 zon zom zin,🧦 sok sik sop,🧢 pet pit pot,🛏️ bed bet bad,🛁 bad bed bak,🧀 kaas kaal kaars,🚪 deur duur dier,👁️ oog ook oor,👂 oor oer oog,🦵 been beer boon,🐝 bij bil pij,🚌 bus bos mus,🔔 bel bal bil",
+"🐶 hond hont hand,✋ hand hant hond,🕷️ spin spil pin,⛺ tent tint ten,🐛 rups rus pups,🪜 trap trip tap,🍇 druif druiv duif,🕊️ duif duiv doof,👑 kroon kroom koon,🚲 fiets fits fies,🪱 worm worn warm,🦌 hert hart herd,❤️ hart hert hard,🐸 kikker kiker kikkel",
+"👅 tong tog ton,🦢 zwaan zwaam waan,📝 schrift schrik schift,🛷 slee slei sle,🧣 sjaal sjal saal,🤴 koning konin konink,🍯 honing honig honink,🦋 vlinder vlinter flinder,🐜 mier mir meer,🦉 uil ui uul,🥚 ei ij eai,🚿 douche does doesje",
+"🐘 olifant olivant olifand,🦒 giraf giraaf sjiraf,🐊 krokodil krokedil krokodiel,🐢 schildpad schilpad schildpat,🍓 aardbei aartbei aardbij,🍍 ananas annanas ananus,✈️ vliegtuig vliegtuich fliegtuig,☂️ paraplu parapluu paraplui,🍫 chocola sjocola chocolla,⛄ sneeuwpop sneeuwbop sneewpop,🐿️ eekhoorn eekhoren eikhoorn,🐙 octopus oktopus octopuss,🌈 regenboog reegenboog regenboog,🎈 ballon balon ballom,⌚ horloge horlosje horlozie,🥕 wortel wortol wortul,🍅 tomaat tommaat tomaad,🚁 helikopter helicoptor helikoptor,🦜 papegaai papagaai papegaaj,🎒 rugzak rugsak ruchzak,🔦 zaklamp zaklamb saklamp,🎧 koptelefoon koptelefon kopteelfoon,🦔 egel eegel eggel,🚒 brandweerauto brantweerauto brandweeroto"
+].forEach((l,i)=>W[i]=(W[i]||[]).concat(l.split(",").map(w=>w.split(" "))));
+W[3].find(w=>w[1]=="regenboog")[3]="regenboch";
+W[3].push(..."🦘 kangoeroe kangeroe kangoeru,🦏 neushoorn neushoren neushooren,🦛 nijlpaard neilpaard nijlpaart,🐧 pinguïn pingwin pinguwin,🦩 flamingo flaminco vlamingo,🐬 dolfijn dolfein dolvijn,🦇 vleermuis vleermuiz fleermuis,🐞 lieveheersbeestje lieveheersbeesje liefeheersbeestje,🦂 schorpioen schorpioem schorpjoen,🐹 hamster hampster hamstur,🐇 konijn konein konijin,🍉 watermeloen watermelloen waterneloen,🍋 citroen sitroen citroem,🥒 komkommer konkommer komkomer,🥦 broccoli brokkoli brocolli,🥞 pannenkoek pannekoek pannenkoeg,🍟 patat patad pattat,🍒 kersen kersn kerzen,🥥 kokosnoot kokusnoot kokosnood,🚜 tractor traktor tracter,🚑 ambulance ambulanse ambulans,🚓 politieauto polisieauto polietieauto,🚀 raket rakket raked,⛵ zeilboot zeilbood zijlboot,🏍️ motorfiets motorfiest motorviets,🎸 gitaar gietaar gitar,🎺 trompet tromped trombet,🥁 trommel tromel trommul,🎻 viool vijool viol,🎹 piano pianoo piejano,⏰ wekker weker wekkur,📱 telefoon telefon teelefoon,📺 televisie televiesie tellevisie,💻 computer compjoeter komputer,📷 camera kamera cammera,🔑 sleutel sleudel sleuttel,🧲 magneet magneed machneet,🧭 kompas compas kompass,🗺️ landkaart landkaard lantkaart,🏰 kasteel kastel casteel,🌋 vulkaan vulkan volkaan,🏝️ eiland eilant ijland,🌵 cactus kaktus cactes,🌻 zonnebloem zonnenbloem zonebloem,🎆 vuurwerk vuurwerg vuurwek,🎁 cadeau kado cadau,🤡 clown klown clauwn,🧙 tovenaar tovernaar toovenaar,🧜 zeemeermin zeemermin zeemeermien,🤖 robot robod robbot,🧑‍🚀 astronaut astronout astronaud,🎡 reuzenrad reuzerad reuzenrat,🛝 glijbaan glijban gleibaan,🪁 vlieger vliger flieger".split(",").map(w=>w.split(" ")));
+["🐵 aap aab ap,🐐 geit gijt geet,🦆 eend eent eand,🍵 thee tee theo,🍲 soep soop suep,🍚 rijst reist rijs,🥜 noot nood not,🧼 zeep zeap seep,👃 neus nuis nes,🦶 voet foet voed,🦴 bot pot bod,🚗 auto outo autoo,🚤 boot boet bood,🧑‍🍳 kok kop kik,🪚 zaag zaak saag,🪓 bijl beil bijt,🔪 mes mis mas,🧂 zout zaut zoud,🖊️ pen pin pem,👄 mond mont mand,🛣️ weg weeg wek,🍳 pan pam paan,🧥 jas jaz jos,👒 hoed hoet hoeb,👜 tas taz tos,📖 boek boet poek,📦 doos toos dous,🪟 raam ram raan,🧅 ui uj eui",
+"🍬 snoep snoeb snoop,🍽️ bord bort brod,🍴 vork vurk vrok,⛰️ berg berk breg,🪨 steen steem stien,🌿 plant pland plat,🍂 blad blat bald,🚩 vlag vlak flag,👓 bril brel pril,🖌️ kwast kwats kwas,🌉 brug bruk burg,🦀 krab krap kab,🦞 kreeft kreefd keeft,🐂 stier stir sier,🦟 mug muk much,🕯️ vlam vlem flam,🐗 zwijn zwein zwijm,🧺 mand mant mamd,🗼 toren tooren torun,🧹 bezem beezem bezum,🕸️ web wep wed,🐓 haan han haam,❄️ vlok flok vlek,💡 lamp lamb lap,🕰️ klok klog lok,✉️ brief brieg breif,⛪ kerk kerg kek,🛴 step stap stepp,🎨 verf werf vurf",
+"🏫 school sgool schol,🐚 schelp sgelp schelb,🎣 hengel hengul hegel,🧳 koffer kofer kofver,🥔 aardappel aartappel aardapel,🫑 paprika papprika paprieka,🍊 sinaasappel sinasappel sinaasapel,🍑 perzik persik perzig,🍌 banaan bannaan banaam,🧇 wafel waffel wafol,🥪 boterham boteram botterham,⚓ anker ankur angker,👗 jurk jurg juk,👢 laars laers laas,🪞 spiegel spiegul speigel,⛲ fontein fontijn fonteim,🪐 planeet planeed planet,☁️ wolk wolg wok,⚡ bliksem blikzem bliksum,✏️ potlood potloot botlood,🧸 knuffel knufel knuffol,📏 liniaal linjaal linial,🦦 otter oter ottur,🦫 bever beever bevur,🦓 zebra seebra zebbra,🐅 tijger teiger tijgur,🐼 panda pandda panba,🐨 koala kowala koalaa,🦍 gorilla gorila gorrilla,🦚 pauw pouw paauw,🦑 inktvis inkvis ingtvis,🦐 garnaal garnal gaarnaal,🏹 boog booch poog,🛡️ schild schilt sgild,⚔️ zwaard zwaart swaard,🎪 circus sirkus circes,🎢 achtbaan agtbaan achtban,🚦 stoplicht stopligt stoblicht,🚚 vrachtwagen vragtwagen vrachtwaagen,🔍 loep loeb luup,🪥 tandenborstel tandeborstel tantenborstel,🛒 winkelwagen winkelwaagen wingelwagen,🌪️ storm strom stom,🏖️ strand strant stand,🌲 dennenboom denneboom dennenboon,🏆 beker beeker bekur"
+].forEach((l,i)=>W[i].push(...l.split(",").map(w=>w.split(" "))));
+// spelwoorden zonder plaatje; de foute vormen zijn geen bestaande woorden
+const bekend=new Set(W.flat().map(w=>w[1]));
+[...new Set(("dak tak pak zak lak vak hak bak rak man pan kan van dan jan kam ram lam dam tam nam bad pad rat mat nat gat lat wat dat kap lap map nap sap tap pap zap bed net pet wet vet let zet met het hek nek bek gek lek pek rek vel bel tel wel cel fel hel pen ben den hen ren ken men les mes zes bes pit zit wit lit dik tik pik mik sik wik lip kip wip sip dip tip vis mis is wil pil bil til gil kil din min tin zin pin kin win bos mos los vos dos pop top mop sop kop hop lol bol dol hol mol rol sol tol wol zon ton bon kom som dom rok sok bok hok lok pot lot rot bot not tot dop bus mus lus zus kus put hut nut dut mug rug lug jus juf pup bul sul mijn pijn lijn fijn zijn dijk kijk lijk rijk wijk pijl zeil geit zeis reis meid beid wei maan baan laan paan waan raam naam kaas baas haas maas vaas gaap raap aap taak zaak vaak haak kaak laak maak raak been teen geen leen veen heen reep zeep keep beet heet meet leek week beek reek keel deel veel heel geel meel peel speen boom room loom zoom boot noot poot goot moot rook kook look ook dook koor door voor oor boos doos roos loos poos voet moet goed hoed bloed roep soep toen zoen doen groen boek koek zoek hoek doek poes moes roes loes muur duur vuur zuur huur uur buur huis muis buis luis kruis duim ruim tuin duin ruin buik duik ruik luik zuil ruil buil vuil neus reus keus deus leuk deuk reuk beuk jeuk deur geur kleur zeur vier dier hier mier pier tier wier bier riem diep piep liep riep niet ziet biet giet hout zout fout bout goud koud oud touw vouw mouw bouw jouw nieuw").split(" "))]
+.filter(w=>!bekend.has(w)&&/[^aeiouwj]$/.test(w)).forEach(w=>W[0].push(["",w,w+w.slice(-1),w.replace(/([aeiou]+|ij)/,"$1h")]));
+const gezien=new Set(W.flat().map(w=>w[1]));
+["blad blok blik blos blut blaf brom bril bron bruin braam breed brief braaf dram drop drup drum dwerg dwars fles flat flink fluit fris fruit frons glas glad glim gleuf graf gras graag grap grom grot groot groen grijs klap klas klad klim klem klik klok klomp klont klos klus klaar klein kleur knap knak knik knop knol knot knul kraag kraak kraal kraam kraan krat kreet kreuk krik krimp kroes krom kruik kruin kruis kruip plak plas plat plek plens plons plof plug plus plaat plein pluim pluis praat pracht pret prik prins prop pruim slaap slap slim slip slok slot sloop sluit smal smid smaak smeer snap snel snik snip snor snuit snoep spar spek spel spin spit spons spot sprot staal staart stam stap stal stek stel stem step stik stil stip stoel stof stok stom stop stoom stoep stoer stuk stut stuur trap tred trek trip trom trots troep truc trui tram traan trein twijg twaalf vlag vlak vlam vlas vlek vlet vlieg vlies vlok vlot vloer vlaag vlees vrek vriend vries vroeg vruit zwaan zwaar zwak zwam zwart zwem zweep zweet zwerm zwier brok brug brul bruut draad draak draai droef droog druk fluister gluur graat greep griep groep grens grind gips helm help half hulp kalm kalf melk mals palm pils vals volk wolk wilg zalf balk bulk dolk halm kerk park berk werk merk sterk hark mark vork zorg burg berg dorp kamp lamp damp ramp pomp romp stomp wesp kist mist nest rest vest west post kost lust rust kust worst dorst borst barst vorst herfst markt",
+"schaap schaal schaats schat schel schelp schep scherm scherp schets scheur schiet schijf schijn schild schim schip schit schoen schok schol school schoon schoot schop schor schort schot schouder schraap schram schrift schrik schroef schrap schub schud schuif schuil schuim schuin schuit schuld schuur schut bang bank dank dink drank drink eng flank gang honk jong klank klink krank krenk lang lank links lonk mank plank pink plonk pronk ring rang rank rond slang slank slink spang sprong spring stank stink streng string tang tong vang vink vonk wang wenk wonk zang zing zink zonk ding dong dring dwang dwing ging hang hing hong kring kreng kling klang long ming ping pling prang slong sling sting stang streek straal straat strak strand streep strik strip strijd strook struik strop stroom spraak spreek sprak spruit sprot splits splint haai kraai draai zaai maai saai taai waai aaibal haaivis kraaien nooit ooit dooit gooit hooiberg kooitje mooist strooit vlooien roeiboot moeit bloeit groeit boeit foei knoeit sproeit vermoeid nieuws nieuwst kieuwen meeuwen leeuwin sneeuwman schreeuwt geeuwt eeuwig duwtje ruwst uwen lachen licht nacht zacht wacht macht kracht pracht gracht vracht tocht bocht mocht zocht kocht vocht lucht zucht vlucht klucht gerucht hecht recht specht slecht vlecht knecht dicht plicht zicht richt wicht gewicht bericht gezicht kacheltang lichaam echt acht jacht gedicht tochtig vochtig machtig prachtig krachtig zachtjes",
+"appelsap badkamer voetbal speeltuin zandbak boomhut huisdeur tuinstoel slaapzak schooltas leesboek tekenblok kleurpotlood verjaardag feestmuts taartschep zwembad handdoek zonnebril regenjas regenlaars sneeuwbal schaatsbaan vuurtoren zeemeeuw strandstoel zandkasteel schelpdier walvis zeehond kikkervis eendenkuiken boerderij paardenstal koeienstal hooiwagen kippenhok varkensstal weiland appelboom perenboom bloemenveld grasveld boswachter paddenpoel vogelnest eekhoornhol konijnenhok hondenmand kattenluik goudvis viskom keukentafel eetkamer slaapkamer zoldertrap kelderluik voordeur achtertuin brievenbus stoeprand zebrapad verkeersbord fietspad voetpad treinstation vliegveld luchtballon ruimteschip maanlander sterrenhemel regendruppel donderwolk onweersbui ijspegel herfstblad paasfeest kerstboom cadeautas slingerpop ballonvaart kinderboek prentenboek voorleesboek rekenschrift potloodpunt gumstuk plakband knutselwerk verfkwast tekenpapier speelgoed blokkendoos knikkerzak springtouw stuiterbal loopfiets rolschaats schommelbank draaimolen zweefmolen botsauto spookhuis poppenkast toverstaf tovenaarshoed ridderhelm kasteelpoort drakenei schatkist piratenschip zeilschip duikbril zwemvest roeispaan vishaak hengelsport kampvuur slaapmat rugtas wandelpad bergtop waterval rivierbed bruggenhoofd dorpsplein marktkraam bakkerswinkel slagerij ziekenhuis tandarts dokterstas brandweerman politieagent postbode vuilniswagen kraanwagen graafmachine vrachtschip sleepboot trekker heftruck busstation parkeerplaats tankstation speelkwartier gymzaal klaslokaal schoolplein juffrouw meester vriendschap verrassing wedstrijd kampioenschap doelpunt scheidsrechter trainingspak voetbalveld tennisracket hockeystick judopak zwemdiploma bibliotheek schoolreis pretpark dierentuin speurtocht verstoppertje tikkertje knikkerbaan bouwplaat legpuzzel kleurboek broodtrommel drinkbeker fietsbel achterlicht voorwiel zijspiegel dakgoot schoorsteen vensterbank kledingkast nachtlampje hoofdkussen dekbed wasmand zeepbakje badschuim tandpasta"
+].forEach((l,i)=>l.split(" ").forEach(w=>{if(!gezien.has(w)&&/[^aeiouwj]$/.test(w)){gezien.add(w);W[i+1].push(["",w,w+w.slice(-1),w.replace(/([aeiou]+|ij)/,"$1h")])}}));
+// extra rekenvormen per niveau: [som, antwoord]
+const E=[[],[],[]];
+for(let c=2;c<=10;c++)for(let x=1;x<c;x++){if(c<10||x<9)E[0].push([`${x} + ? = ${c}`,c-x]);E[0].push([`${c} − ? = ${c-x}`,x])}
+for(let x=1;x<9;x++)for(let y=1;x+y<10;y++)for(let z=1;x+y+z<=10;z++)E[0].push([`${x} + ${y} + ${z} = ?`,x+y+z]);
+for(let e=1;e<9;e++)for(let f=1;e+f<10;f++){E[1].push([`${10+e} + ? = ${10+e+f}`,f],[`${10+e+f} − ? = ${10+e}`,f]);for(let g=1;e+f+g<10;g++)E[1].push([`${10+e} + ${f} + ${g} = ?`,10+e+f+g],[`${10+e+f+g} − ${f} − ${g} = ?`,10+e])}
+for(let x=2;x<10;x++)for(let y=2;y<10;y++){if(x+y>10)E[2].push([`${x} + ? = ${x+y}`,y],[`${x+y} − ? = ${x}`,y]);for(let z=2;z<10;z++)if(x+y+z>10&&x+y+z<=20)E[2].push([`${x} + ${y} + ${z} = ?`,x+y+z])}
+function extra(){
+  const q=E[s.niv][r(0,E[s.niv].length-1)];
+  if(q[0]==vorige)return extra();
+  vorige=vorm=q[0];antw=q[1];tip="Reken stap voor stap, je kunt het!";
+  $("zeg").textContent="Jij kunt dit!";$("stippen").textContent="";toon();
+}
+// begrijpend lezen: verhaal|vraag|goed|fout|fout
+const B=[[
+"Sam heeft een rode bal.|Wat is rood?|de bal|de pet|de fiets",
+"De poes zit op de mat.|Waar zit de poes?|op de mat|in de boom|in bad",
+"Noor eet een peer.|Wat eet Noor?|een peer|een koek|een ijsje",
+"Bo gaat naar bed. Hij is moe.|Waarom gaat Bo naar bed?|hij is moe|hij is blij|hij is nat",
+"De vis zwemt in de kom.|Wat zwemt er?|de vis|de eend|de hond",
+"Tim heeft twee sokken aan. Ze zijn geel.|Welke kleur zijn de sokken?|geel|blauw|groen",
+"Mam zet de tas bij de deur.|Waar staat de tas?|bij de deur|op het dak|in de tuin",
+"De zon is weg. De maan komt op.|Wanneer is het?|in de avond|in de ochtend|in de middag",
+"Kim roept de hond. De hond komt.|Wie roept?|Kim|de hond|mam",
+"Daan bouwt een hut van takken.|Wat maakt Daan?|een hut|een taart|een boot"],[
+"Het regent hard. Lotte pakt haar laarzen en gaat in de plassen springen.|Wat doet Lotte aan?|haar laarzen|haar sloffen|haar schaatsen",
+"Opa heeft een moestuin. Vandaag plukt hij rode tomaten.|Wat plukt opa?|tomaten|appels|bloemen",
+"Max is jarig. Hij blaast zeven kaarsjes uit.|Hoe oud is Max geworden?|zeven|vijf|tien",
+"De hond graaft een gat. Daar stopt hij zijn bot in.|Wat verstopt de hond?|zijn bot|zijn bal|zijn mand",
+"Eva wil tekenen, maar haar potlood is stomp. Ze pakt de puntenslijper.|Waarom pakt Eva de slijper?|het potlood is stomp|het potlood is kwijt|het potlood is nat",
+"Ali doet zijn jas, muts en wanten aan. Buiten ligt sneeuw.|Hoe is het buiten?|koud|warm|heet",
+"De kip legt een ei in het hok. Fien haalt het eruit.|Wie legt het ei?|de kip|Fien|de haan",
+"Jip stapt in de bus. Die brengt hem naar het zwembad.|Waar gaat Jip heen?|naar het zwembad|naar school|naar de winkel",
+"Mila geeft de plant water. Nu staat hij weer rechtop.|Wat had de plant nodig?|water|zand|een jas",
+"Vader snijdt de boterham in vier stukjes.|Hoeveel stukjes zijn er?|vier|twee|zes"],[
+"Komeet Kai zag een kat hoog in de boom. De kat durfde niet naar beneden. Kai vloog omhoog en tilde haar eraf.|Waarom hielp Kai de kat?|ze durfde niet omlaag|ze had honger|ze wilde vliegen",
+"Saar wilde fietsen, maar haar band was leeg. Samen met papa pompte ze hem op.|Wat was er mis?|de band was leeg|de bel was stuk|het stuur zat los",
+"Ruben zette zijn ijsje in de zon en ging spelen. Toen hij terugkwam, lag er een plasje.|Wat is er gebeurd?|het ijs is gesmolten|de hond heeft geplast|het heeft geregend",
+"In de bieb moet je zachtjes praten. Noa fluistert daarom tegen haar vriendin.|Waarom fluistert Noa?|ze wil niemand storen|ze is verkouden|ze is heel boos",
+"Eerst deed Finn deeg in de vorm. Daarna legde hij er appel op. Toen ging de taart in de oven.|Wat deed Finn als tweede?|appel erop leggen|deeg in de vorm doen|de taart in de oven",
+"Lina keek uit het raam. Ze zag paraplu’s en grote plassen op straat.|Wat voor weer is het?|het regent|het sneeuwt|de zon schijnt",
+"De egel maakte een nest van bladeren. Daar gaat hij de hele winter slapen.|Wat doet de egel in de winter?|slapen|zwemmen|vliegen",
+"Mees verloor zijn tand. Hij legde hem onder zijn kussen en ging snel slapen.|Waar ligt de tand?|onder het kussen|in een la|in zijn schoen"],[
+"Draak Daan kon goed vuur spuwen, maar vandaag was hij verkouden. Er kwam alleen een wolkje rook uit zijn neus. De soep moest dus op het fornuis.|Waarom gebruikte Daan het fornuis?|hij kon nu geen vuur spuwen|hij had geen zin in soep|zijn huis stond vol rook",
+"Tess oefende elke dag met zwemmen. Eerst durfde ze niet van de kant te springen. Na drie weken sprong ze zo in het diepe.|Wat is waar over Tess?|ze is dapperder geworden|ze is gestopt met zwemmen|ze springt nog steeds niet",
+"Yara zocht haar bril overal: onder de bank, in haar tas en in de keuken. Toen keek ze in de spiegel en begon te lachen.|Waar was de bril?|op haar eigen hoofd|onder de bank|in de keuken",
+"De bakker staat heel vroeg op. Als de winkel opengaat, ligt het brood al klaar. Het ruikt dan heerlijk.|Waarom staat de bakker vroeg op?|om brood te bakken|om te gaan sporten|om lang te ontbijten",
+"Sem en Jade wilden allebei op de schommel. Ze spraken af om de beurt tien keer te zwaaien.|Hoe losten ze het op?|ze gingen om de beurt|ze gingen allebei naar huis|ze kregen een tweede schommel",
+"Robo Rik bewoog steeds langzamer en zijn lampje knipperde. Hij rolde snel naar het stopcontact.|Wat had Rik nodig?|stroom|water|een pleister",
+"Oma belde dat de trein te laat was. Ze komt niet om drie uur, maar een uur later.|Hoe laat komt oma?|om vier uur|om twee uur|om drie uur",
+"Boaz pakte zijn verrekijker en ging heel stil zitten. Zo schrokken de vogels niet van hem.|Waarom zat Boaz stil?|om de vogels niet weg te jagen|omdat hij pijn in zijn been had|omdat hij in slaap viel"]].map(l=>l.map(q=>q.split("|")));
+[`Jan heeft een blauwe pet.|Wat is blauw?|de pet|de jas|de tas
+De koe staat in de wei.|Waar staat de koe?|in de wei|in de stal|op straat
+Pip drinkt melk.|Wat drinkt Pip?|melk|sap|thee
+De bal ligt onder het bed.|Waar ligt de bal?|onder het bed|op de kast|in de gang
+Liv heeft een nat hoofd. Ze was in bad.|Waarom is Liv nat?|ze was in bad|ze sliep|ze at soep
+De eend zwemt in de sloot.|Welk dier zwemt?|de eend|de kip|de geit
+Rik pakt drie noten.|Hoeveel noten pakt Rik?|drie|een|vijf
+De deur is dicht. Juf doet hem open.|Wie doet de deur open?|de juf|de kat|opa
+Mo leest een boek in zijn stoel.|Wat doet Mo?|lezen|slapen|rennen
+De baby huilt. Ze heeft honger.|Wat heeft de baby?|honger|dorst|pret
+Bas fietst naar school.|Hoe gaat Bas naar school?|op de fiets|met de bus|te voet
+De kaars geeft licht.|Wat geeft licht?|de kaars|de stoel|de sok
+Ans bakt een taart voor opa.|Voor wie is de taart?|voor opa|voor oma|voor Ans
+Het paard eet hooi.|Wat eet het paard?|hooi|vis|kaas
+Zoë heeft een groene jas.|Welke kleur is de jas?|groen|rood|geel
+De muis rent in een hol.|Waar gaat de muis heen?|in een hol|in een nest|in een hok
+Tom wast zijn handen met zeep.|Wat gebruikt Tom?|zeep|zand|verf
+De vogel zit op het dak.|Waar zit de vogel?|op het dak|op de stoep|in de kooi
+Sara heeft pijn aan haar knie.|Wat doet pijn?|haar knie|haar oor|haar buik
+Mam koopt brood bij de bakker.|Wat koopt mam?|brood|vlees|bloemen
+De boot vaart op het meer.|Wat vaart er?|de boot|de auto|de trein
+Joep is boos. Zijn toren viel om.|Waarom is Joep boos?|zijn toren viel om|hij mag niet mee|zijn ijs is op
+De slak gaat heel langzaam.|Wie is langzaam?|de slak|de haas|de hond
+Niek poetst zijn tanden en gaat slapen.|Wat doet Niek eerst?|tanden poetsen|slapen|eten
+De ster staat hoog in de lucht.|Wat staat in de lucht?|de ster|de boom|de vis`,
+`Lars heeft een nieuwe vlieger. Het waait hard, dus hij gaat naar het veld.|Waarom gaat Lars naar buiten?|om te vliegeren|om te zwemmen|om te voetballen
+In de winter ligt er ijs op de sloot. Emma bindt haar schaatsen onder.|Wat gaat Emma doen?|schaatsen|vissen|roeien
+De hond van Teun heet Boef. Hij kwispelt als Teun thuiskomt.|Hoe heet de hond?|Boef|Teun|Max
+Oma breit een sjaal voor Fleur. De sjaal is paars.|Wat maakt oma?|een sjaal|een muts|een trui
+De klas gaat naar de boerderij. Daar mogen ze de lammetjes aaien.|Wat mogen ze aaien?|de lammetjes|de konijnen|de biggen
+Papa kookt soep. Er gaan wortels en prei in.|Wat maakt papa?|soep|pap|salade
+Nina heeft twee konijnen. Ze geeft ze elke dag sla.|Wat eten de konijnen?|sla|brood|vis
+De brandweer komt met een lange ladder. De poes zit op het dak.|Wie zit op het dak?|de poes|de brandweer|de buurman
+Jasper is zijn want kwijt. Hij vindt hem in de zak van zijn jas.|Waar was de want?|in zijn jaszak|onder de bank|in de gang
+De wekker gaat om zeven uur. Roos rekt zich uit en staat op.|Wanneer staat Roos op?|om zeven uur|om acht uur|om zes uur
+Bij de vijver zitten kikkers. Ze kwaken heel hard.|Welk geluid hoor je?|gekwaak|geblaf|gemiauw
+Luuk plant een zaadje in een pot. Hij zet de pot bij het raam.|Waar staat de pot?|bij het raam|in de kast|in de schuur
+In de tas van Sofie zitten een appel en een beker.|Wat zit in de tas?|een appel en een beker|een bal en een boek|een koek en een pop
+Het is warm. Mats en zijn zus eten een ijsje in de schaduw.|Waar zitten ze?|in de schaduw|in de zon|in de auto
+De postbode brengt een pakje. Het is voor Iris.|Voor wie is het pakje?|voor Iris|voor de postbode|voor mam
+Tygo valt met zijn step. Mama plakt een pleister op zijn elleboog.|Wat krijgt Tygo?|een pleister|een ijsje|een nieuwe step
+De uil slaapt overdag. In de nacht gaat hij jagen.|Wanneer jaagt de uil?|in de nacht|in de ochtend|in de middag
+Julia maakt een tekening van een huis met een rode deur.|Wat is rood?|de deur|het dak|het raam
+De markt is op zaterdag. Daan koopt er met opa een vis.|Met wie is Daan op de markt?|met opa|met mam|met zijn juf
+Lola heeft haar zwemtas bij zich. Na school heeft ze zwemles.|Wat doet Lola na school?|zwemmen|dansen|tekenen
+De boer melkt de koeien. Daarna drinkt hij koffie.|Wat doet de boer eerst?|de koeien melken|koffie drinken|slapen
+Kees heeft een snotneus en hoest. Hij blijft vandaag thuis.|Waarom blijft Kees thuis?|hij is verkouden|het is zondag|hij is jarig
+De trein stopt op het station. Veel mensen stappen uit.|Waar stopt de trein?|op het station|in het bos|bij de school
+Aya vouwt een bootje van papier en zet het in het water.|Waarvan is het bootje?|van papier|van hout|van steen
+De egel loopt door de tuin. Fem zet een bakje water neer.|Wat zet Fem neer?|water|melk|kaas`,
+`Sep wilde koekjes bakken, maar de eieren waren op. Hij liep met mama naar de winkel.|Waarom gingen ze naar de winkel?|er waren geen eieren|de oven was stuk|Sep wilde een ijsje
+Het was mistig. Vader deed de lampen van zijn fiets aan, ook al was het ochtend.|Waarom deed vader de lampen aan?|om beter gezien te worden|omdat het nacht was|omdat de bel stuk was
+Merel spaart voor een skateboard. Elke week doet ze een munt in haar varken.|Wat wil Merel kopen?|een skateboard|een varken|een fiets
+De mieren dragen samen een grote kruimel. Alleen lukt het geen enkele mier.|Waarom werken de mieren samen?|de kruimel is te zwaar|ze spelen tikkertje|ze hebben het koud
+Stijn had zijn huiswerk af. Toen mocht hij buiten voetballen.|Wat moest Stijn eerst doen?|zijn huiswerk|voetballen|de tafel dekken
+In het bos zag Puck een spoor van kleine pootjes in de modder. Ze liep er stil achteraan.|Wat volgde Puck?|pootafdrukken|een wandelpad|een beekje
+De ballon van Milan hing aan een touwtje. Hij liet even los en weg was hij.|Wat gebeurde er met de ballon?|hij vloog weg|hij knapte|hij lag op de grond
+Tante Jo is dierenarts. Vandaag kwam er een hond met een doorn in zijn poot.|Wat was er met de hond?|hij had een doorn in zijn poot|hij had oorpijn|hij was te dik
+Eerst smeerde Lieke zich in met zonnebrand. Daarna rende ze het strand op.|Waarom smeerde Lieke zich in?|tegen verbranden|tegen de kou|tegen de regen
+De vuurtoren knippert in het donker. Zo weten schepen waar de kust is.|Voor wie is het licht bedoeld?|voor schepen|voor vliegtuigen|voor auto’s
+Bram wilde bij de hoge plank in de kast. Hij was te klein, dus haalde hij een krukje.|Waarom pakte Bram een krukje?|hij kon er niet bij|hij wilde zitten|hij was moe
+De bijen vliegen van bloem tot bloem. In de korf maken ze honing.|Wat maken de bijen?|honing|boter|jam
+Nora’s ijsbeer van pluche lag in de wasmachine. Ze moest wachten tot hij droog was.|Waarom had Nora haar beer niet?|hij was gewassen|hij was kwijt|hij was bij oma
+De juf zette de stoelen in een kring. Toen begon ze voor te lezen.|Wat gebeurde er het eerst?|de stoelen gingen in een kring|de juf las voor|de kinderen gingen naar huis
+Gijs trok de stekker eruit en de lamp ging uit.|Waarom ging de lamp uit?|de stekker was eruit|de lamp was stuk|de zon kwam op
+Het eekhoorntje verstopt noten in de grond. In de winter graaft het ze weer op.|Waarom verstopt het noten?|om later te eten|om mee te spelen|om bomen te tellen
+Amira hield de deur open voor een man met zware dozen. Hij bedankte haar.|Waarom bedankte de man?|zij hield de deur open|zij droeg de dozen|zij gaf hem eten
+De wind blies de bladeren van de bomen. Kinderen schopten door de hopen.|Welk jaargetijde is het?|herfst|lente|zomer
+Floris heeft een beugel. Na elke maaltijd poetst hij extra goed.|Wanneer poetst Floris extra goed?|na het eten|voor het slapen|op zondag
+De piloot keek door het raam en zag de huizen steeds kleiner worden.|Wat doet het vliegtuig?|het stijgt|het landt|het staat stil
+Jelle gooide de bal te hard. Die vloog over de schutting in de tuin van de buren.|Waar ligt de bal?|bij de buren|op het dak|op straat
+Sanne fluisterde het geheim in het oor van haar broer.|Hoe vertelde Sanne het?|heel zacht|heel hard|met een brief
+De slager doet zijn schort voor. Dan blijven zijn kleren schoon.|Waarvoor is het schort?|om schoon te blijven|om warm te blijven|om mooi te zijn
+Op de ijsbaan viel Kaya steeds. Na veel oefenen bleef ze staan.|Wat hielp Kaya?|veel oefenen|andere sokken|stoppen
+De kraan drupt de hele nacht. Papa pakt zijn gereedschap.|Wat gaat papa doen?|de kraan maken|de auto wassen|een kast bouwen`,
+`Noud pakte zijn paraplu, maar buiten scheen de zon al. Hij zette hem terug.|Waarom nam Noud de paraplu niet mee?|het regende niet meer|de paraplu was stuk|hij kon hem niet vinden
+De taart was op en er zaten chocoladevegen rond de mond van Bink.|Wie at waarschijnlijk de taart?|Bink|de bakker|niemand
+Elin kwam binnen met rode wangen en ijskoude vingers. Ze ging bij de kachel zitten.|Waar kwam Elin vandaan?|van buiten in de kou|uit bad|uit bed
+De lichten in de zaal gingen uit en het gordijn schoof open. Iedereen werd stil.|Wat gaat er beginnen?|een voorstelling|een gymles|een verhuizing
+Komeet Kai wilde de hele stad redden, maar hij was moe. Hij vroeg Frost Fien om te helpen.|Wat deed Kai goed?|hij vroeg om hulp|hij ging alleen door|hij gaf het op
+Opa zette zijn bril op en hield de krant toch nog ver van zich af. Morgen belt hij de oogarts.|Wat is het probleem?|opa kan niet goed zien|de krant is nat|opa hoort slecht
+De koekenpan rookte en het rook aangebrand. Mama draaide snel het vuur uit.|Wat was er aan de hand?|het eten brandde aan|de pan was te koud|het water kookte over
+Veerle bouwde een dam van stenen in het beekje. Aan de ene kant steeg het water.|Waarom steeg het water?|het kon niet goed verder|het regende hard|de stenen smolten
+In de lege bak van de kat zaten geen brokjes meer. Poes liep miauwend om de benen van Ruud.|Wat wil de poes?|eten|naar buiten|slapen
+Hugo had zijn veters niet gestrikt. Even later lag hij languit op de stoep.|Waardoor viel Hugo?|door losse veters|door gladheid|door een hond
+De buren zetten dozen in een grote wagen en zwaaiden nog een keer.|Wat doen de buren?|verhuizen|boodschappen doen|de was ophangen
+Maud telde haar kaarten opnieuw. Er waren er maar negen, terwijl ze er tien had.|Hoeveel kaarten mist Maud?|een|negen|tien
+De sneeuwpop van gisteren was nu een plas met een wortel erin.|Wat is er gebeurd?|het is gaan dooien|een konijn at hem op|het is gaan vriezen
+Yusuf deed een schelp tegen zijn oor en dacht aan de vakantie.|Waar heeft hij de schelp vermoedelijk gevonden?|op het strand|in het bos|op een berg
+De hond van oma gromde toen de stofzuiger aanging en kroop onder de tafel.|Hoe voelt de hond zich?|bang|blij|hongerig
+Loïs had de wekker niet gehoord. Ze at haar boterham in de auto.|Waarom at ze in de auto?|ze was laat|de tafel was stuk|ze ging picknicken
+De tuinman had al weken geen regen gezien. Elke avond liep hij met zijn gieter.|Waarom gaf hij water?|het was erg droog|het had veel geregend|de gieter lekte
+Bij de kassa merkte Thijs dat zijn geld nog op tafel lag. Hij legde de strip terug.|Waarom kocht Thijs de strip niet?|hij had geen geld bij zich|de strip was stom|de winkel was dicht
+De kinderen hingen slingers op en verstopten zich achter de bank. Toen ging de sleutel in het slot.|Wat zijn ze van plan?|iemand verrassen|verstoppertje in het bos|schoonmaken
+Draak Daan niesde en ineens was het kampvuur aan.|Wat kwam er uit zijn neus?|vuur|water|sneeuw
+Fenna’s plant liet zijn blaadjes hangen. Ze zette hem uit de donkere hoek bij het raam.|Wat had de plant volgens Fenna nodig?|licht|kou|muziek
+De veerboot was net weg. Meneer Bos ging op een bankje zitten met zijn boek.|Wat doet meneer Bos?|wachten op de volgende boot|naar huis varen|boeken verkopen
+In de klas rook het naar verf en op Sams neus zat een blauwe stip.|Wat heeft de klas gedaan?|geschilderd|gezwommen|gekookt
+Lot legde een briefje neer: ik ben bij Tess, om vijf uur thuis.|Voor wie is het briefje vooral bedoeld?|voor haar ouders|voor Tess|voor de postbode
+De scheidsrechter floot drie keer lang. De spelers in het blauw juichten.|Wat is waarschijnlijk waar?|blauw heeft gewonnen|de wedstrijd begint|blauw heeft verloren`].forEach((l,i)=>B[i].push(...l.split("\n").map(q=>q.split("|"))));
+const hussel=l=>l.sort(()=>Math.random()-.5);
+const tijd=(u,m)=>{const n=u%12+1;return[`${u} uur`,`5 over ${u}`,`10 over ${u}`,`kwart over ${u}`,`10 voor half ${n}`,`5 voor half ${n}`,`half ${n}`,`5 over half ${n}`,`10 over half ${n}`,`kwart voor ${n}`,`10 voor ${n}`,`5 voor ${n}`][m/5]};
+function klok(u,m){
+  let c=`<svg viewBox="0 0 200 200" fill="currentColor" stroke-linecap="round" role="img" aria-label="klok"><circle cx="100" cy="100" r="96" fill="none" stroke="currentColor" stroke-width="5"/>`;
+  for(let i=1;i<=12;i++){const h=i*Math.PI/6;c+=`<text x="${100+76*Math.sin(h)}" y="${107-76*Math.cos(h)}" text-anchor="middle" font-size="20">${i}</text>`}
+  return c+`<path d="M100 100V55" stroke="#e03131" stroke-width="9" transform="rotate(${u*30+m/2} 100 100)"/><path d="M100 100V34" stroke="#1c7ed6" stroke-width="5" transform="rotate(${m*6} 100 100)"/><circle cx="100" cy="100" r="7"/></svg>`;
+}
+function vraag(){
+  let goed,opties,plaat,klaar=()=>{};
+  $("stippen").textContent="";
+  if(s.vak==3){
+    s.lees=s.lees||{};
+    const sleutel=s.niv+"-"+B[s.niv].length;
+    let st=s.lees[sleutel];
+    if(!st||!st.length)st=s.lees[sleutel]=hussel(B[s.niv].map((_,i)=>i));
+    const nr=st[0],q=B[s.niv][nr];
+    goed=q[2];opties=q.slice(2);
+    klaar=()=>{st.shift();if(fout)st.splice(4,0,nr)};
+    $("som").innerHTML=`<p class="verhaal">${q[0]}</p><b>${q[1]}</b>`;$("zeg").textContent="Lees goed en kies.";
+  }else if(s.vak==1){
+    // goed geraden: achteraan de stapel; fout: na een paar woorden terug
+    const L=W[s.niv];s.rij=s.rij||{};
+    let st=s.rij[s.niv];
+    if(!st)st=s.rij[s.niv]=[];
+    // nieuwe woorden komen vooraan
+    const nieuwe=L.map(w=>w[1]).filter(x=>!st.includes(x));
+    if(nieuwe.length)st.splice(0,st.length,...hussel(st.concat(nieuwe)));
+    const w=L.find(w=>w[1]==st[0])||L[0];
+    goed=w[1];opties=w.slice(1);
+    klaar=()=>{st.shift();st.splice(fout?r(8,12):st.length,0,goed)};
+    $("som").textContent=w[0]||"✏️";$("zeg").textContent=w[0]?"Welk woord hoort erbij?":"Welk woord is goed geschreven?";
+  }else{
+    const M=[[0],[0,30],[0,15,30,45],[0,5,10,15,20,25,30,35,40,45,50,55]][s.niv],kies=(u=r(1,12))=>{const m=M[r(0,M.length-1)];return[u,m,tijd(u,m)]};
+    let t;do{t=kies()}while(t[2]==vorige);
+    vorige=goed=t[2];opties=[goed];
+    const P={[goed]:t};
+    while(opties.length<3){const p=kies(s.niv==3?t[0]:undefined),o=p[2];if(!opties.includes(o)){opties.push(o);P[o]=p}}
+    if(Math.random()<.5){plaat=P;$("som").textContent=goed;$("zeg").textContent="Welke klok hoort erbij?"}
+    else{$("som").innerHTML=klok(t[0],t[1]);$("zeg").textContent="Hoe laat is het?"}
+  }
+  $("keuze").innerHTML="";
+  hussel(opties).forEach(o=>{
+    const k=document.createElement("button");if(plaat)k.innerHTML=klok(plaat[o][0],plaat[o][1]);else k.textContent=o;
+    k.onclick=()=>{
+      if(wacht)return;
+      if(o==goed){klaar();beloon(fout?2:N[s.niv][1])}
+      else{fout++;k.disabled=true;$("zeg").textContent="Bijna! Kijk nog eens goed."}
+    };
+    $("keuze").append(k);
+  });
+}
+N.forEach((n,i)=>{const k=document.createElement("button");k.textContent=n[0];k.style.fontSize="18px";k.onclick=()=>{s.niv=i;bewaar();scherm();nieuw()};$("niveaus").append(k)});
+[1,2,3,4,5,6,7,8,9,"⌫",0,"ok"].forEach(t=>{
+  const k=document.createElement("button");k.textContent=t=="ok"?"✓":t;
+  if(t=="ok"){k.id="ok";k.setAttribute("aria-label","Controleer")}
+  if(t=="⌫")k.setAttribute("aria-label","Wissen");
+  k.onclick=()=>{if(wacht)return;if(t=="ok")return kijk();typ=t=="⌫"?typ.slice(0,-1):(typ+t).slice(0,2);toon()};
+  $("pad").append(k);
+});
+$("vakken").style.gridTemplateColumns="repeat(4,1fr)";
+["Rekenen","Woordjes","Klok","Lezen"].forEach((n,i)=>{const k=document.createElement("button");k.textContent=n;k.style.fontSize="18px";k.onclick=()=>{s.vak=i;bewaar();scherm();nieuw()};$("vakken").append(k)});
+scherm();nieuw();
+</script>
+</body>
+</html>
