@@ -320,6 +320,7 @@ De veerboot was net weg. Meneer Bos ging op een bankje zitten met zijn boek.|Wat
 In de klas rook het naar verf en op Sams neus zat een blauwe stip.|Wat heeft de klas gedaan?|geschilderd|gezwommen|gekookt
 Lot legde een briefje neer: ik ben bij Tess, om vijf uur thuis.|Voor wie is het briefje vooral bedoeld?|voor haar ouders|voor Tess|voor de postbode
 De scheidsrechter floot drie keer lang. De spelers in het blauw juichten.|Wat is waarschijnlijk waar?|blauw heeft gewonnen|de wedstrijd begint|blauw heeft verloren`].forEach((l,i)=>B[i].push(...l.split("\n").map(q=>q.split("|"))));
+let plaatjes=false;
 const hussel=l=>l.sort(()=>Math.random()-.5);
 const tijd=(u,m)=>{const n=u%12+1;return[`${u} uur`,`5 over ${u}`,`10 over ${u}`,`kwart over ${u}`,`10 voor half ${n}`,`5 voor half ${n}`,`half ${n}`,`5 over half ${n}`,`10 over half ${n}`,`kwart voor ${n}`,`10 voor ${n}`,`5 voor ${n}`][m/5]};
 function klok(u,m){
@@ -341,9 +342,11 @@ function vraag(){
     $("som").innerHTML=`<p class="verhaal">${q[0]}</p><b>${q[1]}</b>`;$("zeg").textContent="Lees goed en kies.";
   }else if(s.vak==1){
     // goed geraden: achteraan de stapel; fout: na een paar woorden terug
-    const L=W[s.niv];s.rij=s.rij||{};
-    let st=s.rij[s.niv];
-    if(!st)st=s.rij[s.niv]=[];
+    // om en om: met plaatje en spelling, elk met een eigen stapel
+    plaatjes=!plaatjes;
+    const L=W[s.niv].filter(w=>!!w[0]==plaatjes),sl=s.niv+(plaatjes?"p":"s");s.rij=s.rij||{};
+    let st=s.rij[sl];
+    if(!st)st=s.rij[sl]=[];
     // nieuwe woorden komen vooraan
     const nieuwe=L.map(w=>w[1]).filter(x=>!st.includes(x));
     if(nieuwe.length)st.splice(0,st.length,...hussel(st.concat(nieuwe)));
